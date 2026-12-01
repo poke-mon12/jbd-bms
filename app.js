@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.11.0';
+const VERSION = '1.11.1';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -510,7 +510,7 @@ function renderAtorch() {
   $('mSoc').textContent = fmt(o.ah, 2);
   $('mSoc').nextElementSibling.style.display = 'none';
   $('mCap').textContent = 'Ah · ' + fmt(o.wh, 0) + ' Wh';
-  LG.set({ soc: 100, cLight: '#3FA0F0', cDark: '#0B6BCB', spawn: Math.min(1, Math.abs(o.a) / 5) });
+  LG.set({ soc: 100, cLight: '#3FA0F0', cDark: '#0B6BCB', spawn: Math.min(1, Math.abs(o.a) / 5), dir: o.a > 0.05 ? -1 : 1 });
   $('mState').textContent = (o.a > 0.001 ? 'Навантаження увімкнене' : 'Струм 0') + ' · ' + o.h + ':' + String(o.m).padStart(2, '0') + ':' + String(o.s).padStart(2, '0');
   $('mAlert').className = 'alert';
   $('atBody').innerHTML =
@@ -967,7 +967,7 @@ const LG = (() => {
   try { new ResizeObserver(size).observe(cv); } catch (_) {}
   size();
   const MAXA = 0.4;
-  let fill = 0, fillT = 0, cLight = '#4FD884', cDark = '#1F9A52', spawn = 0, active = false;
+  let fill = 0, fillT = 0, cLight = '#4FD884', cDark = '#1F9A52', spawn = 0, active = false, bdir = 1;
   let angle = 0, vel = 0, target = 0, energy = 0, phase = 0, gyro = false, lastG = 0, spawnAcc = 0;
   const bub = [];
   function onOri(e) { if (e.gamma == null) return; gyro = true; lastG = performance.now(); target = Math.max(-1, Math.min(1, e.gamma / 45)) * MAXA; }
@@ -994,9 +994,9 @@ const LG = (() => {
     g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath(); let s0 = false;
     for (let x = x0; x <= x1; x += step) { const y = surf(x); if (!s0) { g.moveTo(x, y); s0 = true; } else g.lineTo(x, y); } g.stroke();
     spawnAcc += spawn * dt * 22;
-    while (spawnAcc >= 1 && bub.length < 26) { spawnAcc -= 1; bub.push({ x: cx + (Math.random() * 2 - 1) * Rin * 0.8, y: cy + Rin - 2, r: 0.8 + Math.random() * 2, s: 12 + Math.random() * 26 }); }
+    while (spawnAcc >= 1 && bub.length < 26) { spawnAcc -= 1; const bx = cx + (Math.random() * 2 - 1) * Rin * 0.8; const by = bdir < 0 ? surf(bx) + 3 + Math.random() * 4 : cy + Rin - 2; bub.push({ x: bx, y: by, r: 0.8 + Math.random() * 2, s: 12 + Math.random() * 26 }); }
     g.fillStyle = 'rgba(255,255,255,.28)';
-    for (let i = bub.length - 1; i >= 0; i--) { const b = bub[i]; b.y -= b.s * dt; if (b.y < surf(b.x) + 1 || b.y < cy - Rin) { bub.splice(i, 1); continue; } g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); }
+    for (let i = bub.length - 1; i >= 0; i--) { const b = bub[i]; b.y += bdir < 0 ? b.s * dt : -b.s * dt; const dead = bdir < 0 ? b.y > cy + Rin : (b.y < surf(b.x) + 1 || b.y < cy - Rin); if (dead) { bub.splice(i, 1); continue; } g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); }
     g.restore();
     ring(cx, cy, R, Rin, '#2b333a');
     g.lineWidth = wall * 0.32; g.strokeStyle = 'rgba(255,255,255,.1)'; g.beginPath(); g.arc(cx, cy, (R + Rin) / 2, Math.PI * 1.12, Math.PI * 1.72); g.stroke();
@@ -1016,7 +1016,7 @@ const LG = (() => {
   }
   requestAnimationFrame(frame);
   return {
-    set(o) { active = true; fillT = (o.soc ?? 0) / 100; cLight = o.cLight; cDark = o.cDark; spawn = Math.max(0, Math.min(1, o.spawn || 0)); },
+    set(o) { active = true; fillT = (o.soc ?? 0) / 100; cLight = o.cLight; cDark = o.cDark; spawn = Math.max(0, Math.min(1, o.spawn || 0)); bdir = o.dir < 0 ? -1 : 1; },
     idle() { active = false; bub.length = 0; }
   };
 })();
@@ -1038,13 +1038,13 @@ function renderMon() {
   $('mCap').textContent = fmt(b.remain, 1) + ' / ' + fmt(b.nominal, 0) + ' Ah';
   const lc = b.soc < 15 ? ['#F6B45A', '#C9791A'] : b.soc < 40 ? ['#ECD15A', '#B89A1E'] : ['#4FD884', '#1F9A52'];
   const idenom = Math.max((b.nominal || 0) * 0.5, 5);
-  LG.set({ soc: b.soc, cLight: lc[0], cDark: lc[1], spawn: Math.abs(b.a) / idenom });
+  LG.set({ soc: b.soc, cLight: lc[0], cDark: lc[1], spawn: Math.abs(b.a) / idenom, dir: b.a < -0.05 ? -1 : 1 });
   const st = b.a > 0.05 ? 'Заряд' : b.a < -0.05 ? 'Розряд' : 'Простій';
   let eta = '';
   if (b.a <= -1 && b.remain != null) eta = ' · ~' + fmt(b.remain / -b.a, 1) + ' год';
   if (b.a >= 1 && b.remain != null && b.nominal != null) eta = ' · до повного ~' + fmt((b.nominal - b.remain) / b.a, 1) + ' год';
   const eq = b.cycleAh != null && b.nominal ? b.cycleAh / b.nominal : null;
-  $('mState').textContent = st + eta + ' · ' + b.cells + 'S' + (b.soh != null ? ' · SOH ' + fmt(b.soh, 0) + ' %' : '') + (b.cycles !== '—' ? ' · циклів: ' + b.cycles + (eq != null ? ' (екв. ' + fmt(eq, 1) + ')' : '') : '');
+  $('mState').innerHTML = '<span style="font-size:19px;font-weight:700;color:#eef2f5">' + st + '</span>' + eta + (b.soh != null ? ' · SOH ' + fmt(b.soh, 0) + ' %' : '') + (b.cycles !== '—' ? ' · циклів: ' + b.cycles : '');
   const chg = !!(b.fet & 1), dsg = !!(b.fet & 2);
   $('swChg').classList.toggle('on', chg); $('mChgT').textContent = chg ? 'Увімкнено' : 'Вимкнено';
   $('swDsg').classList.toggle('on', dsg); $('mDsgT').textContent = dsg ? 'Увімкнено' : 'Вимкнено';
