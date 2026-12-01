@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14181C">
-<meta name="app-ver" content="1.10.1">
+<meta name="app-ver" content="1.11.0">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -23,8 +23,9 @@ button{font:inherit;cursor:pointer}
 .pill{height:36px;padding:0 12px;border-radius:18px;border:1px solid #3A434C;background:transparent;color:#fff;font-weight:600;font-size:13px;display:flex;align-items:center;gap:6px;white-space:nowrap}
 .dot{width:8px;height:8px;border-radius:4px;background:#8a949e}
 .dot.on{background:#34C46E}
-.gauge{width:150px;height:150px;border-radius:75px;position:relative;display:flex;align-items:center;justify-content:center;flex:none}
-.gin{width:126px;height:126px;border-radius:63px;background:var(--dark);display:flex;flex-direction:column;align-items:center;justify-content:center}
+.gauge{width:150px;height:150px;border-radius:75px;position:relative;display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
+.gauge canvas{position:absolute;inset:0;width:100%;height:100%}
+.gin{position:relative;z-index:1;width:126px;height:126px;border-radius:63px;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;text-shadow:0 1px 6px rgba(0,0,0,.5)}
 .soc{font-size:42px;font-weight:700;line-height:1}
 .gauge.loading::after{content:"";position:absolute;inset:0;border-radius:50%;border:6px solid transparent;border-top-color:#0B6BCB;border-right-color:#0B6BCB;animation:spin .9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -126,7 +127,8 @@ canvas{width:100%;height:80px;display:block}
       <button class="pill" id="bConn"><span class="dot" id="cDot"></span><span id="cTxt">Підключити</span></button>
     </div>
     <div class="hrow" style="margin-top:14px;justify-content:flex-start;gap:16px">
-      <div class="gauge" id="gauge" style="background:conic-gradient(#2A3138 0 100%)">
+      <div class="gauge" id="gauge">
+        <canvas id="gcv"></canvas>
         <div class="gin"><div class="soc"><span id="mSoc">—</span><span style="font-size:18px">%</span></div><div class="dsub" id="mCap" style="margin-top:6px;font-size:13px;text-align:center">— Ah</div></div>
       </div>
       <div style="flex:1;min-width:0">
@@ -307,6 +309,6 @@ canvas{width:100%;height:80px;display:block}
 <div class="sheetbg" id="sheetBg"><div class="sheet"><div class="grab"></div><div id="sheetC"></div></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=1.10.1"></script>
+<script src="app.js?v=1.11.0"></script>
 </body>
 </html>

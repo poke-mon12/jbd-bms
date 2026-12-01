@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.10.1';
+const VERSION = '1.11.0';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -510,7 +510,7 @@ function renderAtorch() {
   $('mSoc').textContent = fmt(o.ah, 2);
   $('mSoc').nextElementSibling.style.display = 'none';
   $('mCap').textContent = 'Ah · ' + fmt(o.wh, 0) + ' Wh';
-  $('gauge').style.background = 'conic-gradient(#0B6BCB 0 100%)';
+  LG.set({ soc: 100, cLight: '#3FA0F0', cDark: '#0B6BCB', spawn: Math.min(1, Math.abs(o.a) / 5) });
   $('mState').textContent = (o.a > 0.001 ? 'Навантаження увімкнене' : 'Струм 0') + ' · ' + o.h + ':' + String(o.m).padStart(2, '0') + ':' + String(o.s).padStart(2, '0');
   $('mAlert').className = 'alert';
   $('atBody').innerHTML =
@@ -888,6 +888,7 @@ async function reconnect() {
 function setConn(s) {
   if (s === 'on' && connState !== 'on') { dataTs = 0; basic = null; atLast = null; cellsMv = []; hist.length = 0; setLoading(true); }
   if (s !== 'on') setLoading(false);
+  if (s === 'off') LG.idle();
   connState = s;
   if (s === 'off') setTimeout(renderKnown, 0); else if ($('known')) $('known').innerHTML = '';
   $('cDot').className = 'dot' + (s === 'on' ? ' on' : '');
@@ -953,8 +954,72 @@ const PROT = ['Перезаряд банки', 'Перерозряд банки'
 let dataTs = 0;
 function setLoading(on) {
   $('gauge').classList.toggle('loading', on);
-  if (on) { $('mSoc').textContent = '—'; $('mCap').textContent = 'Отримую дані…'; $('mV').textContent = '—'; $('mA').textContent = '— A'; $('mW').textContent = '— W'; $('mState').textContent = '—'; }
+  if (on) { LG.idle(); $('mSoc').textContent = '—'; $('mCap').textContent = 'Отримую дані…'; $('mV').textContent = '—'; $('mA').textContent = '— A'; $('mW').textContent = '— W'; $('mState').textContent = '—'; }
 }
+
+// ===== Рідинне кільце заряду (гіросенсор + бульбашки ∝ струму) =====
+const LG = (() => {
+  const cv = document.getElementById('gcv');
+  if (!cv) return { set() {}, idle() {} };
+  const g = cv.getContext('2d');
+  let W = 0, H = 0, DPR = 1;
+  function size() { const r = cv.getBoundingClientRect(); if (!r.width) return; DPR = Math.min(devicePixelRatio || 1, 2.5); W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR; g.setTransform(DPR, 0, 0, DPR, 0, 0); }
+  try { new ResizeObserver(size).observe(cv); } catch (_) {}
+  size();
+  const MAXA = 0.4;
+  let fill = 0, fillT = 0, cLight = '#4FD884', cDark = '#1F9A52', spawn = 0, active = false;
+  let angle = 0, vel = 0, target = 0, energy = 0, phase = 0, gyro = false, lastG = 0, spawnAcc = 0;
+  const bub = [];
+  function onOri(e) { if (e.gamma == null) return; gyro = true; lastG = performance.now(); target = Math.max(-1, Math.min(1, e.gamma / 45)) * MAXA; }
+  function enableGyro() { try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { DeviceOrientationEvent.requestPermission().then(p => { if (p === 'granted') addEventListener('deviceorientation', onOri); }).catch(() => {}); } else addEventListener('deviceorientation', onOri); } catch (_) {} }
+  enableGyro();
+  addEventListener('pointerdown', function once() { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) enableGyro(); removeEventListener('pointerdown', once); }, { once: true });
+  function ring(cx, cy, R, Rin, col) { g.lineWidth = R - Rin; g.strokeStyle = col; g.beginPath(); g.arc(cx, cy, (R + Rin) / 2, 0, 7); g.stroke(); }
+  function draw(now, dt) {
+    g.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2, R = Math.min(W, H) / 2 - 3, wall = Math.max(7, R * 0.1), Rin = R - wall;
+    if (!active) { ring(cx, cy, R, Rin, '#2b333a'); return; }
+    g.save(); g.beginPath(); g.arc(cx, cy, Rin - 1, 0, 7); g.clip();
+    const f = Math.max(0, Math.min(1, fill));
+    const levelY = cy + Rin - f * (2 * Rin);
+    const slant = Math.tan(angle) + vel * 0.06;
+    const amp = 0.8 + energy * Rin * 0.22;
+    const k1 = 2.0 / Rin, k2 = 3.3 / Rin;
+    const surf = x => levelY + slant * (x - cx) + amp * Math.sin(k1 * (x - cx) + phase) + amp * 0.5 * Math.sin(k2 * (x - cx) - phase * 1.25);
+    const x0 = cx - Rin, x1 = cx + Rin, step = Math.max(2, (x1 - x0) / 70);
+    g.beginPath(); g.moveTo(x0, surf(x0));
+    for (let x = x0; x <= x1; x += step) g.lineTo(x, surf(x));
+    g.lineTo(x1, cy + Rin + 4); g.lineTo(x0, cy + Rin + 4); g.closePath();
+    const gr = g.createLinearGradient(0, levelY - Rin * 0.3, 0, cy + Rin); gr.addColorStop(0, cLight); gr.addColorStop(1, cDark); g.fillStyle = gr; g.fill();
+    g.lineWidth = 1.6; g.strokeStyle = 'rgba(255,255,255,.5)'; g.beginPath(); let s0 = false;
+    for (let x = x0; x <= x1; x += step) { const y = surf(x); if (!s0) { g.moveTo(x, y); s0 = true; } else g.lineTo(x, y); } g.stroke();
+    spawnAcc += spawn * dt * 22;
+    while (spawnAcc >= 1 && bub.length < 26) { spawnAcc -= 1; bub.push({ x: cx + (Math.random() * 2 - 1) * Rin * 0.8, y: cy + Rin - 2, r: 0.8 + Math.random() * 2, s: 12 + Math.random() * 26 }); }
+    g.fillStyle = 'rgba(255,255,255,.28)';
+    for (let i = bub.length - 1; i >= 0; i--) { const b = bub[i]; b.y -= b.s * dt; if (b.y < surf(b.x) + 1 || b.y < cy - Rin) { bub.splice(i, 1); continue; } g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); }
+    g.restore();
+    ring(cx, cy, R, Rin, '#2b333a');
+    g.lineWidth = wall * 0.32; g.strokeStyle = 'rgba(255,255,255,.1)'; g.beginPath(); g.arc(cx, cy, (R + Rin) / 2, Math.PI * 1.12, Math.PI * 1.72); g.stroke();
+  }
+  let prev = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+    if (W) {
+      fill += (fillT - fill) * Math.min(1, dt * 3);
+      if (!gyro || now - lastG > 1500) { gyro = false; target = Math.sin(now / 1000 * 0.6) * 0.05; }
+      const acc = (target - angle) * 55 - vel * 7; vel += acc * dt; angle += vel * dt;
+      energy += Math.min(1, Math.abs(target - angle) * 3 + Math.abs(vel) * 2.2) * dt * 3; energy *= Math.pow(0.5, dt / 0.9); energy = Math.max(0, Math.min(1, energy));
+      phase += dt * (2.2 + energy * 3);
+      draw(now, dt);
+    }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return {
+    set(o) { active = true; fillT = (o.soc ?? 0) / 100; cLight = o.cLight; cDark = o.cDark; spawn = Math.max(0, Math.min(1, o.spawn || 0)); },
+    idle() { active = false; bub.length = 0; }
+  };
+})();
 function dataTick() {
   if (!dataTs) setLoading(false);
   dataTs = Date.now();
@@ -971,8 +1036,9 @@ function renderMon() {
   $('mSoc').textContent = b.soc;
   $('mSoc').nextElementSibling.style.display = '';
   $('mCap').textContent = fmt(b.remain, 1) + ' / ' + fmt(b.nominal, 0) + ' Ah';
-  const col = b.soc < 15 ? '#F0A030' : b.soc < 40 ? '#E8C547' : '#34C46E';
-  $('gauge').style.background = `conic-gradient(${col} 0 ${b.soc}%, #2A3138 ${b.soc}% 100%)`;
+  const lc = b.soc < 15 ? ['#F6B45A', '#C9791A'] : b.soc < 40 ? ['#ECD15A', '#B89A1E'] : ['#4FD884', '#1F9A52'];
+  const idenom = Math.max((b.nominal || 0) * 0.5, 5);
+  LG.set({ soc: b.soc, cLight: lc[0], cDark: lc[1], spawn: Math.abs(b.a) / idenom });
   const st = b.a > 0.05 ? 'Заряд' : b.a < -0.05 ? 'Розряд' : 'Простій';
   let eta = '';
   if (b.a <= -1 && b.remain != null) eta = ' · ~' + fmt(b.remain / -b.a, 1) + ' год';
