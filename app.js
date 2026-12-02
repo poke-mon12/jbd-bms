@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.11.1';
+const VERSION = '1.12.1';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -322,7 +322,7 @@ function applyDriverUi0() {
   const fel = driver === 'fel' || at || jk || driver === 'daly';     // «не JBD»: ховаємо EEPROM-функції
   $('genCard').style.display = driver === 'generic' ? '' : 'none';
   $('genMon').style.display = gen ? '' : 'none';
-  $('genMonT').textContent = probe ? 'Визначаю тип пристрою…' : 'Невідомий пристрій';
+  $('genMonT').textContent = probe ? 'Визначаю тип пристрою…' : (dev?.name || dev?.id?.slice(0, 17) || 'Пристрій');
   $('genMonP').textContent = probe ? 'Пристрій має сервіс FFE0: чекаю відповіді JK BMS або Atorch (до 6 с).' : 'Підключено в універсальному режимі. Карта BLE-сервісів, усі вхідні дані і відправка команд — у вкладці «Сервіс».';
   $('mosBox').style.display = driver === 'jbd' ? '' : 'none';
   jkPwInit();
@@ -345,7 +345,7 @@ function applyDriverUi0() {
       $('bReadP').disabled = false;
       renderJkParams();
     } else if (at) {
-      $('pInfo').textContent = gen ? 'Невідомий пристрій: параметрів немає' : 'Atorch DL24: параметрів EEPROM немає';
+      $('pInfo').textContent = gen ? ((dev?.name || 'Пристрій') + ': параметрів немає') : 'Atorch DL24: параметрів EEPROM немає';
       $('pBody').innerHTML = '<div class="card"><div class="ct">Atorch DL24</div><p class="lbl" style="font-size:14px">Керування навантаженням — кнопками на вкладці «Моніторинг» (як кнопки на самому приладі). Сирий пакет — у «Сервісі».</p></div>';
       $('bReadP').disabled = true;
     } else if (driver === 'daly') {
@@ -381,7 +381,7 @@ async function genConnect(svcs) {
     }
   }
   genMap.forEach(l => log(l));
-  $('dName').textContent = dev.name || 'Невідомий пристрій';
+  $('dName').textContent = dev.name || dev?.id?.slice(0, 17) || 'Пристрій';
   setConn('on');
   applyDriverUi();
   renderGen();
@@ -890,6 +890,7 @@ function setConn(s) {
   if (s !== 'on') setLoading(false);
   if (s === 'off') LG.idle();
   connState = s;
+  if ($('mHead')) $('mHead').classList.toggle('disc', s !== 'on');
   if (s === 'off') setTimeout(renderKnown, 0); else if ($('known')) $('known').innerHTML = '';
   $('cDot').className = 'dot' + (s === 'on' ? ' on' : '');
   $('cTxt').textContent = s === 'on' ? 'Підключено' : s === 'conn' ? 'Скасувати' : 'Підключити';
@@ -963,8 +964,9 @@ const LG = (() => {
   if (!cv) return { set() {}, idle() {} };
   const g = cv.getContext('2d');
   let W = 0, H = 0, DPR = 1;
-  function size() { const r = cv.getBoundingClientRect(); if (!r.width) return; DPR = Math.min(devicePixelRatio || 1, 2.5); W = r.width; H = r.height; cv.width = W * DPR; cv.height = H * DPR; g.setTransform(DPR, 0, 0, DPR, 0, 0); }
+  function size() { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; DPR = Math.min(devicePixelRatio || 1, 2.5); W = w; H = h; cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR); g.setTransform(DPR, 0, 0, DPR, 0, 0); }
   try { new ResizeObserver(size).observe(cv); } catch (_) {}
+  try { document.addEventListener('visibilitychange', () => { if (!document.hidden) { prev = performance.now(); size(); } }); } catch (_) {}
   size();
   const MAXA = 0.4;
   let fill = 0, fillT = 0, cLight = '#4FD884', cDark = '#1F9A52', spawn = 0, active = false, bdir = 1;
@@ -1004,6 +1006,8 @@ const LG = (() => {
   let prev = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
+    const cw = cv.clientWidth, ch = cv.clientHeight, ndpr = Math.min(devicePixelRatio || 1, 2.5);
+    if (cw && ch && (Math.abs(cw - W) > 0.5 || Math.abs(ch - H) > 0.5 || ndpr !== DPR)) size();
     if (W) {
       fill += (fillT - fill) * Math.min(1, dt * 3);
       if (!gyro || now - lastG > 1500) { gyro = false; target = Math.sin(now / 1000 * 0.6) * 0.05; }
@@ -1040,11 +1044,20 @@ function renderMon() {
   const idenom = Math.max((b.nominal || 0) * 0.5, 5);
   LG.set({ soc: b.soc, cLight: lc[0], cDark: lc[1], spawn: Math.abs(b.a) / idenom, dir: b.a < -0.05 ? -1 : 1 });
   const st = b.a > 0.05 ? 'Заряд' : b.a < -0.05 ? 'Розряд' : 'Простій';
-  let eta = '';
-  if (b.a <= -1 && b.remain != null) eta = ' · ~' + fmt(b.remain / -b.a, 1) + ' год';
-  if (b.a >= 1 && b.remain != null && b.nominal != null) eta = ' · до повного ~' + fmt((b.nominal - b.remain) / b.a, 1) + ' год';
-  const eq = b.cycleAh != null && b.nominal ? b.cycleAh / b.nominal : null;
-  $('mState').innerHTML = '<span style="font-size:19px;font-weight:700;color:#eef2f5">' + st + '</span>' + eta + (b.soh != null ? ' · SOH ' + fmt(b.soh, 0) + ' %' : '') + (b.cycles !== '—' ? ' · циклів: ' + b.cycles : '');
+  let eta = null, etaLbl = '';
+  if (b.a <= -1 && b.remain != null) { eta = b.remain / -b.a; etaLbl = 'залишок'; }
+  else if (b.a >= 1 && b.remain != null && b.nominal != null) { eta = (b.nominal - b.remain) / b.a; etaLbl = 'до повного'; }
+  const SW = 'font-size:14px;color:#A9B4BF', SN = 'font-size:22px;font-weight:700;color:#eef2f5', SD = 'font-size:16px;font-weight:700;color:#eef2f5';
+  let line = '<span style="' + SD + '">' + st + '</span>';
+  if (eta != null && isFinite(eta) && eta >= 0) {
+    let h = Math.floor(eta), m = Math.round((eta - h) * 60); if (m === 60) { h++; m = 0; }
+    line += '<span style="' + SW + '"> \u00B7 ' + etaLbl + ' </span>';
+    line += '<span style="' + SN + '">' + h + ':' + String(m).padStart(2, '0') + '</span>';
+  }
+  const sub = [];
+  if (b.soh != null) sub.push('SOH ' + fmt(b.soh, 0) + ' %');
+  if (b.cycles !== '\u2014') sub.push('\u0446\u0438\u043A\u043B\u0456\u0432: ' + b.cycles);
+  $('mState').innerHTML = '<div style="white-space:nowrap">' + line + '</div>' + (sub.length ? '<div style="font-size:13px;color:#8a949e;margin-top:4px">' + sub.join(' \u00B7 ') + '</div>' : '');
   const chg = !!(b.fet & 1), dsg = !!(b.fet & 2);
   $('swChg').classList.toggle('on', chg); $('mChgT').textContent = chg ? 'Увімкнено' : 'Вимкнено';
   $('swDsg').classList.toggle('on', dsg); $('mDsgT').textContent = dsg ? 'Увімкнено' : 'Вимкнено';
@@ -1530,7 +1543,7 @@ function renderDevInfo() {
     return;
   }
   if (driver === 'generic') {
-    $('devInfo').innerHTML = `<div class="kv"><span>Bluetooth-ім'я</span><span>${dev?.name || '—'}</span></div><div class="kv"><span>Тип</span><span>невідомий (універсальний режим)</span></div><div class="kv"><span>Сервісів знайдено</span><span>${new Set(genChars.map(g => g.svc)).size}</span></div>`;
+    $('devInfo').innerHTML = `<div class="kv"><span>Bluetooth-ім'я</span><span>${dev?.name || '—'}</span></div><div class="kv"><span>Тип</span><span>універсальний режим</span></div><div class="kv"><span>Сервісів знайдено</span><span>${new Set(genChars.map(g => g.svc)).size}</span></div>`;
     return;
   }
   if (driver === 'atorch') {

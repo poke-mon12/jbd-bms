@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14181C">
-<meta name="app-ver" content="1.11.1">
+<meta name="app-ver" content="1.12.1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -17,6 +17,10 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,sys
 button{font:inherit;cursor:pointer}
 #app{max-width:560px;margin:0 auto;min-height:100vh;padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 .hdr{background:var(--dark);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 18px}
+#mHead.disc #headId,#mHead.disc #headMain,#mHead.disc #mStateRow{display:none}
+#mHead.disc .hrow{justify-content:center}
+#mHead.disc #bConn{height:60px;padding:0 34px;font-size:19px;border-radius:30px;background:#1f6feb;border-color:#1f6feb;color:#fff}
+#mHead.disc #bConn .dot{display:none}
 .hrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .dname{font-size:17px;font-weight:600}
 .dsub{font-size:12px;color:#A9B4BF}
@@ -121,12 +125,12 @@ canvas{width:100%;height:80px;display:block}
 
 <!-- ===== Моніторинг ===== -->
 <section class="view act" id="v-mon">
-  <div class="hdr">
+  <div class="hdr disc" id="mHead">
     <div class="hrow">
-      <div><div class="dname" id="dName">JBD BMS</div><div class="dsub mono" id="dSub">не підключено</div></div>
+      <div id="headId"><div class="dname" id="dName">JBD BMS</div><div class="dsub mono" id="dSub">не підключено</div></div>
       <button class="pill" id="bConn"><span class="dot" id="cDot"></span><span id="cTxt">Підключити</span></button>
     </div>
-    <div class="hrow" style="margin-top:14px;justify-content:flex-start;gap:16px">
+    <div class="hrow" id="headMain" style="margin-top:14px;justify-content:flex-start;gap:16px">
       <div class="gauge" id="gauge">
         <canvas id="gcv"></canvas>
         <div class="gin"><div class="soc"><span id="mSoc">—</span><span style="font-size:18px">%</span></div><div id="mCap" style="margin-top:6px;font-size:14px;font-weight:600;color:#fff;text-align:center">— Ah</div></div>
@@ -134,9 +138,9 @@ canvas{width:100%;height:80px;display:block}
       <div style="flex:1;min-width:0">
         <div class="bigv mono"><span id="mV">—</span><span style="font-size:18px;color:#A9B4BF"> V</span></div>
         <div style="display:flex;gap:16px;font-size:20px;font-weight:600;color:#D5DCE2;margin-top:4px;flex-wrap:wrap"><span id="mA">— A</span><span id="mW">— W</span></div>
-        <div class="dsub" id="mState" style="margin-top:8px;font-size:13px">—</div>
       </div>
     </div>
+    <div id="mStateRow" style="margin-top:12px"><div class="dsub" id="mState" style="font-size:13px">—</div></div>
     <div id="known" style="margin-top:8px;display:flex;flex-wrap:wrap;align-items:center"></div>
     <div id="scanHint" class="dsub" style="margin-top:6px;display:none"></div>
     <div class="alert" id="mAlert"></div>
@@ -309,6 +313,6 @@ canvas{width:100%;height:80px;display:block}
 <div class="sheetbg" id="sheetBg"><div class="sheet"><div class="grab"></div><div id="sheetC"></div></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=1.11.1"></script>
+<script src="app.js?v=1.12.1"></script>
 </body>
 </html>
