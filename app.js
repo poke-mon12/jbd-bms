@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.12.1';
+const VERSION = '1.12.4';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -970,9 +970,9 @@ const LG = (() => {
   size();
   const MAXA = 0.4;
   let fill = 0, fillT = 0, cLight = '#4FD884', cDark = '#1F9A52', spawn = 0, active = false, bdir = 1;
-  let angle = 0, vel = 0, target = 0, energy = 0, phase = 0, gyro = false, lastG = 0, spawnAcc = 0;
+  let angle = 0, vel = 0, target = 0, energy = 0, phase = 0, gyro = false, lastG = 0, spawnAcc = 0, gGamma = 0, gBase = 0;
   const bub = [];
-  function onOri(e) { if (e.gamma == null) return; gyro = true; lastG = performance.now(); target = Math.max(-1, Math.min(1, e.gamma / 45)) * MAXA; }
+  function onOri(e) { if (e.gamma == null) return; gyro = true; lastG = performance.now(); gGamma = e.gamma; }
   function enableGyro() { try { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) { DeviceOrientationEvent.requestPermission().then(p => { if (p === 'granted') addEventListener('deviceorientation', onOri); }).catch(() => {}); } else addEventListener('deviceorientation', onOri); } catch (_) {} }
   enableGyro();
   addEventListener('pointerdown', function once() { if (typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) enableGyro(); removeEventListener('pointerdown', once); }, { once: true });
@@ -985,7 +985,7 @@ const LG = (() => {
     const f = Math.max(0, Math.min(1, fill));
     const levelY = cy + Rin - f * (2 * Rin);
     const slant = Math.tan(angle) + vel * 0.06;
-    const amp = 0.8 + energy * Rin * 0.22;
+    const amp = 1.8 + energy * Rin * 0.2;
     const k1 = 2.0 / Rin, k2 = 3.3 / Rin;
     const surf = x => levelY + slant * (x - cx) + amp * Math.sin(k1 * (x - cx) + phase) + amp * 0.5 * Math.sin(k2 * (x - cx) - phase * 1.25);
     const x0 = cx - Rin, x1 = cx + Rin, step = Math.max(2, (x1 - x0) / 70);
@@ -1001,7 +1001,7 @@ const LG = (() => {
     for (let i = bub.length - 1; i >= 0; i--) { const b = bub[i]; b.y += bdir < 0 ? b.s * dt : -b.s * dt; const dead = bdir < 0 ? b.y > cy + Rin : (b.y < surf(b.x) + 1 || b.y < cy - Rin); if (dead) { bub.splice(i, 1); continue; } g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); }
     g.restore();
     ring(cx, cy, R, Rin, '#2b333a');
-    g.lineWidth = wall * 0.32; g.strokeStyle = 'rgba(255,255,255,.1)'; g.beginPath(); g.arc(cx, cy, (R + Rin) / 2, Math.PI * 1.12, Math.PI * 1.72); g.stroke();
+    g.lineWidth = wall * 0.3; g.strokeStyle = 'rgba(255,255,255,.08)'; g.beginPath(); g.arc(cx, cy, (R + Rin) / 2, 0, 7); g.stroke();
   }
   let prev = performance.now();
   function frame(now) {
@@ -1010,7 +1010,10 @@ const LG = (() => {
     if (cw && ch && (Math.abs(cw - W) > 0.5 || Math.abs(ch - H) > 0.5 || ndpr !== DPR)) size();
     if (W) {
       fill += (fillT - fill) * Math.min(1, dt * 3);
-      if (!gyro || now - lastG > 1500) { gyro = false; target = Math.sin(now / 1000 * 0.6) * 0.05; }
+      let base = 0;
+      if (gyro && now - lastG <= 1500) { gBase += (gGamma - gBase) * Math.min(1, dt * 0.2); base = Math.max(-1, Math.min(1, (gGamma - gBase) / 45)) * MAXA; }
+      else gyro = false;
+      target = base + Math.sin(now / 1000 * 0.6) * 0.045;   // постійне гойдання відносно горизонталі
       const acc = (target - angle) * 55 - vel * 7; vel += acc * dt; angle += vel * dt;
       energy += Math.min(1, Math.abs(target - angle) * 3 + Math.abs(vel) * 2.2) * dt * 3; energy *= Math.pow(0.5, dt / 0.9); energy = Math.max(0, Math.min(1, energy));
       phase += dt * (2.2 + energy * 3);
@@ -1047,7 +1050,7 @@ function renderMon() {
   let eta = null, etaLbl = '';
   if (b.a <= -1 && b.remain != null) { eta = b.remain / -b.a; etaLbl = 'залишок'; }
   else if (b.a >= 1 && b.remain != null && b.nominal != null) { eta = (b.nominal - b.remain) / b.a; etaLbl = 'до повного'; }
-  const SW = 'font-size:14px;color:#A9B4BF', SN = 'font-size:22px;font-weight:700;color:#eef2f5', SD = 'font-size:16px;font-weight:700;color:#eef2f5';
+  const SW = 'font-size:13px;color:#A9B4BF', SN = 'font-size:20px;font-weight:700;color:#eef2f5', SD = 'font-size:15px;font-weight:700;color:#eef2f5';
   let line = '<span style="' + SD + '">' + st + '</span>';
   if (eta != null && isFinite(eta) && eta >= 0) {
     let h = Math.floor(eta), m = Math.round((eta - h) * 60); if (m === 60) { h++; m = 0; }
