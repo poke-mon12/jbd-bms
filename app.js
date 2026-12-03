@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.13.3';
+const VERSION = '1.13.5';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -156,16 +156,12 @@ async function connect() {
   if (!navigator.bluetooth) { toast('Web Bluetooth недоступний. Відкрийте в Chrome на Android.', 4000); return; }
   cancelConn = false;
   showScanHint('');
-  // звільняємо утримувані з'єднання, щоб пристрій знову рекламувався й з'являвся у вікні пошуку
-  await clearZombies();
-  try { if (dev?.gatt?.connected) { manualDisc = true; dev.gatt.disconnect(); } } catch (_) {}
-  await sleep(400);
-  const now = Date.now(); scanTimes = scanTimes.filter(t => now - t < 30000); scanTimes.push(now);
-  if (scanTimes.length >= 4) showScanHint('Android блокує частий пошук Bluetooth (понад 5 за 30 с). Якщо вікно порожнє — зачекайте ~30 с або вимкніть і ввімкніть Bluetooth.');
+  // requestDevice викликаємо ОДРАЗУ (в межах жесту користувача) — так вікно пошуку відкривається миттєво й пристрої зʼявляються по черзі
   try {
     let wide = false; try { wide = localStorage.getItem('jbd_wide_probe') === '1'; } catch (_) {}
     let bmsOnly = false; try { bmsOnly = localStorage.getItem('bmsFilter') !== '0'; } catch (_) {}
     const optSvcs = [...new Set([SVC, FEL_SVC, AT_SVC, DALY_SVC, ...(wide ? PROBE_SVCS : []), ...extraUuids()])];
+    if (!bmsOnly) showScanHint('Повне сканування всіх Bluetooth-пристроїв на Android повільне (до кількох хвилин) — так працює система. Для миттєвого пошуку увімкніть «тільки BMS».');
     const req = bmsOnly
       ? { filters: [SVC, FEL_SVC, AT_SVC, DALY_SVC].map(s => ({ services: [s] })), optionalServices: optSvcs }
       : { acceptAllDevices: true, optionalServices: optSvcs };
@@ -177,7 +173,7 @@ async function connect() {
   } catch (e) {
     if (cancelConn) { log('підключення скасовано'); setConn('off'); return; }
     setConn('off'); log('помилка: ' + e.message);
-    if (e.name === 'NotFoundError') showScanHint('Пошук нічого не знайшов. Якщо пристрій уже був підключений — натисніть «Підключити» ще раз (пряме підключення), зачекайте ~30 с через обмеження Android, або вимкніть/ввімкніть Bluetooth.');
+    if (e.name === 'NotFoundError') showScanHint('Пошук нічого не знайшов. Зачекайте ~30 с через обмеження Android або вимкніть/ввімкніть Bluetooth.');
     else toast(e.message);
     try { if (dev?.gatt?.connected) { manualDisc = true; dev.gatt.disconnect(); } } catch (_) {}
   }
