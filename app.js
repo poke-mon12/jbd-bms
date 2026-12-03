@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.13.0';
+const VERSION = '1.13.1';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -156,6 +156,7 @@ async function connect() {
   if (!navigator.bluetooth) { toast('Web Bluetooth недоступний. Відкрийте в Chrome на Android.', 4000); return; }
   cancelConn = false;
   showScanHint('');
+  stopAdvWatch();
   // звільняємо утримувані з'єднання, щоб пристрій знову рекламувався й з'являвся у вікні пошуку
   await clearZombies();
   try { if (dev?.gatt?.connected) { manualDisc = true; dev.gatt.disconnect(); } } catch (_) {}
@@ -164,7 +165,7 @@ async function connect() {
   if (scanTimes.length >= 4) showScanHint('Android блокує частий пошук Bluetooth (понад 5 за 30 с). Якщо вікно порожнє — зачекайте ~30 с або вимкніть і ввімкніть Bluetooth.');
   try {
     let wide = false; try { wide = localStorage.getItem('jbd_wide_probe') === '1'; } catch (_) {}
-    let bmsOnly = false; try { bmsOnly = localStorage.getItem('bmsFilter') === '1'; } catch (_) {}
+    let bmsOnly = false; try { bmsOnly = localStorage.getItem('bmsFilter') !== '0'; } catch (_) {}
     const optSvcs = [...new Set([SVC, FEL_SVC, AT_SVC, DALY_SVC, ...(wide ? PROBE_SVCS : []), ...extraUuids()])];
     const req = bmsOnly
       ? { filters: [SVC, FEL_SVC, AT_SVC, DALY_SVC].map(s => ({ services: [s] })), optionalServices: optSvcs }
@@ -1653,30 +1654,45 @@ window.addEventListener('pagehide', releaseBt);
 window.addEventListener('beforeunload', releaseBt);
 
 $('known').addEventListener('click', e => { const i = e.target.closest('[data-known]')?.dataset.known; if (i != null && knownDevs[+i]) connectKnown(knownDevs[+i]); });
-function updFilterBtn() { let on = false; try { on = localStorage.getItem('bmsFilter') === '1'; } catch (_) {} const b = $('bFilter'); if (b) b.classList.toggle('on', on); }
-$('bmsTgl')?.addEventListener('click', () => { let on = false; try { on = localStorage.getItem('bmsFilter') === '1'; localStorage.setItem('bmsFilter', on ? '0' : '1'); } catch (_) {} updFilterBtn(); toast(on ? 'Показую всі пристрої' : 'Фільтр: лише BMS-пристрої'); });
+function updFilterBtn() { let on = false; try { on = localStorage.getItem('bmsFilter') !== '0'; } catch (_) {} const b = $('bFilter'); if (b) b.classList.toggle('on', on); }
+$('bmsTgl')?.addEventListener('click', () => { let on = false; try { on = localStorage.getItem('bmsFilter') !== '0'; localStorage.setItem('bmsFilter', on ? '0' : '1'); } catch (_) {} updFilterBtn(); toast(on ? 'Показую всі пристрої' : 'Фільтр: лише BMS-пристрої'); });
 updFilterBtn();
+let advWatch = null;
+function stopAdvWatch() {
+  if (!advWatch) return;
+  try { advWatch.dev.removeEventListener('advertisementreceived', advWatch.fn); } catch (_) {}
+  try { advWatch.ctrl.abort(); } catch (_) {}
+  advWatch = null;
+}
+// Автопідключення: лише слухаємо ефір і підключаємось, КОЛИ пристрій реально зʼявився поруч.
+// Жодного «сліпого» gatt.connect(), який на Android зависає й утримує пристрій (ламаючи сканування).
 async function tryAutoConnect() {
   let on = true; try { on = localStorage.getItem('autoConnect') !== '0'; } catch (_) {}
   if (!on) return;
-  if (!navigator.bluetooth?.getDevices) return;
+  if (!navigator.bluetooth?.getDevices) { log('getDevices недоступний — автопідключення неможливе'); return; }
   let id = ''; try { id = localStorage.getItem('lastDevId') || ''; } catch (_) {}
   if (!id) return;
   let list = []; try { list = await navigator.bluetooth.getDevices(); } catch (_) { return; }
   const d = list.find(x => x.id === id);
-  if (!d) return;
+  if (!d) { log('останній пристрій не у списку дозволених'); return; }
+  if (typeof d.watchAdvertisements !== 'function') { log('watchAdvertisements недоступний у цьому браузері — підключіться вручну'); return; }
   try {
-    dev = d;
-    dev.removeEventListener?.('gattserverdisconnected', onDisc);
-    dev.addEventListener('gattserverdisconnected', onDisc);
-    setConn('conn');
-    log('автопідключення до останнього пристрою: ' + (d.name || d.id));
-    await withTimeout(gattConnect(), 7000);
-  } catch (e) {
-    log('автопідключення не вдалось: ' + e.message);
-    try { dev.gatt?.disconnect(); } catch (_) {}
-    setConn('off');
-  }
+    const ctrl = new AbortController();
+    const onAdv = async () => {
+      if (connState === 'on' || connState === 'conn') return;
+      stopAdvWatch();
+      dev = d;
+      dev.removeEventListener?.('gattserverdisconnected', onDisc);
+      dev.addEventListener('gattserverdisconnected', onDisc);
+      setConn('conn');
+      log('пристрій поруч — підключаюсь: ' + (d.name || d.id));
+      try { await gattConnect(); } catch (e) { log('авто не вдалось: ' + e.message); try { dev.gatt?.disconnect(); } catch (_) {} setConn('off'); }
+    };
+    d.addEventListener('advertisementreceived', onAdv);
+    advWatch = { dev: d, fn: onAdv, ctrl };
+    await d.watchAdvertisements({ signal: ctrl.signal });
+    log('очікую появи останнього пристрою поруч…');
+  } catch (e) { log('watchAdvertisements не вдалось: ' + e.message); stopAdvWatch(); }
 }
 function updAutoSw() { let on = true; try { on = localStorage.getItem('autoConnect') !== '0'; } catch (_) {} const b = $('acSw'); if (b) b.classList.toggle('on', on); }
 $('btAuto')?.addEventListener('click', () => { let on = true; try { on = localStorage.getItem('autoConnect') !== '0'; localStorage.setItem('autoConnect', on ? '0' : '1'); } catch (_) {} updAutoSw(); toast(on ? 'Автопідключення вимкнено' : 'Автопідключення увімкнено'); });
