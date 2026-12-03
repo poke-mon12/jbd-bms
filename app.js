@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.12.4';
+const VERSION = '1.12.8';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -161,7 +161,12 @@ async function connect() {
   try { if (dev?.gatt?.connected) { manualDisc = true; dev.gatt.disconnect(); await sleep(300); } } catch (_) {}
   try {
     let wide = false; try { wide = localStorage.getItem('jbd_wide_probe') === '1'; } catch (_) {}
-    dev = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: [...new Set([SVC, FEL_SVC, AT_SVC, DALY_SVC, ...(wide ? PROBE_SVCS : []), ...extraUuids()])] });
+    let bmsOnly = false; try { bmsOnly = localStorage.getItem('bmsFilter') === '1'; } catch (_) {}
+    const optSvcs = [...new Set([SVC, FEL_SVC, AT_SVC, DALY_SVC, ...(wide ? PROBE_SVCS : []), ...extraUuids()])];
+    const req = bmsOnly
+      ? { filters: [SVC, FEL_SVC, AT_SVC, DALY_SVC].map(s => ({ services: [s] })), optionalServices: optSvcs }
+      : { acceptAllDevices: true, optionalServices: optSvcs };
+    dev = await navigator.bluetooth.requestDevice(req);
     dev.addEventListener('gattserverdisconnected', onDisc);
     setConn('conn');
     await gattConnect();
@@ -964,7 +969,8 @@ const LG = (() => {
   if (!cv) return { set() {}, idle() {} };
   const g = cv.getContext('2d');
   let W = 0, H = 0, DPR = 1;
-  function size() { const w = cv.clientWidth, h = cv.clientHeight; if (!w || !h) return; DPR = Math.min(devicePixelRatio || 1, 2.5); W = w; H = h; cv.width = Math.round(w * DPR); cv.height = Math.round(h * DPR); g.setTransform(DPR, 0, 0, DPR, 0, 0); }
+  // логічний розмір фіксуємо один раз (перше адекватне вимірювання або 150); далі лише чіткість під DPR
+  function size() { if (!W) { const c = cv.clientWidth; W = H = (c >= 80 ? c : 150); } DPR = Math.min(devicePixelRatio || 1, 3); cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR); g.setTransform(DPR, 0, 0, DPR, 0, 0); }
   try { new ResizeObserver(size).observe(cv); } catch (_) {}
   try { document.addEventListener('visibilitychange', () => { if (!document.hidden) { prev = performance.now(); size(); } }); } catch (_) {}
   size();
@@ -1006,8 +1012,8 @@ const LG = (() => {
   let prev = performance.now();
   function frame(now) {
     const dt = Math.min(0.05, (now - prev) / 1000); prev = now;
-    const cw = cv.clientWidth, ch = cv.clientHeight, ndpr = Math.min(devicePixelRatio || 1, 2.5);
-    if (cw && ch && (Math.abs(cw - W) > 0.5 || Math.abs(ch - H) > 0.5 || ndpr !== DPR)) size();
+    const ndpr = Math.min(devicePixelRatio || 1, 3);
+    if (ndpr !== DPR) size();
     if (W) {
       fill += (fillT - fill) * Math.min(1, dt * 3);
       let base = 0;
@@ -1055,7 +1061,7 @@ function renderMon() {
   if (eta != null && isFinite(eta) && eta >= 0) {
     let h = Math.floor(eta), m = Math.round((eta - h) * 60); if (m === 60) { h++; m = 0; }
     line += '<span style="' + SW + '"> \u00B7 ' + etaLbl + ' </span>';
-    line += '<span style="' + SN + '">' + h + ':' + String(m).padStart(2, '0') + '</span>';
+    line += '<span style="' + SN + '">' + h + ':' + String(m).padStart(2, '0') + '</span><span style="' + SW + '">h</span>';
   }
   const sub = [];
   if (b.soh != null) sub.push('SOH ' + fmt(b.soh, 0) + ' %');
@@ -1641,6 +1647,9 @@ window.addEventListener('pagehide', releaseBt);
 window.addEventListener('beforeunload', releaseBt);
 
 $('known').addEventListener('click', e => { const i = e.target.closest('[data-known]')?.dataset.known; if (i != null && knownDevs[+i]) connectKnown(knownDevs[+i]); });
+function updFilterBtn() { let on = false; try { on = localStorage.getItem('bmsFilter') === '1'; } catch (_) {} const b = $('bFilter'); if (b) b.classList.toggle('on', on); }
+$('bmsTgl')?.addEventListener('click', () => { let on = false; try { on = localStorage.getItem('bmsFilter') === '1'; localStorage.setItem('bmsFilter', on ? '0' : '1'); } catch (_) {} updFilterBtn(); toast(on ? 'Показую всі пристрої' : 'Фільтр: лише BMS-пристрої'); });
+updFilterBtn();
 renderKnown();
 
 try { $('genWide').checked = localStorage.getItem('jbd_wide_probe') === '1'; } catch (_) {}

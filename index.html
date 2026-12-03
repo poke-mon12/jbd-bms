@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14181C">
-<meta name="app-ver" content="1.12.4">
+<meta name="app-ver" content="1.12.8">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
@@ -18,9 +18,16 @@ button{font:inherit;cursor:pointer}
 #app{max-width:560px;margin:0 auto;min-height:100vh;padding-bottom:calc(74px + env(safe-area-inset-bottom))}
 .hdr{background:var(--dark);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 18px 18px}
 #mHead.disc #headId,#mHead.disc #headMain{display:none}
-#mHead.disc .hrow{justify-content:center}
+#mHead.disc .hrow{justify-content:space-between;align-items:center}
 #mHead.disc #bConn{height:60px;padding:0 34px;font-size:19px;border-radius:30px;background:#1f6feb;border-color:#1f6feb;color:#fff}
 #mHead.disc #bConn .dot{display:none}
+#bmsTgl{display:none;flex-direction:column;align-items:center;gap:6px;cursor:pointer;flex:none}
+#mHead.disc #bmsTgl{display:flex}
+#bmsTgl .sw{position:relative;width:48px;height:28px;flex:none;background:#2b333a;border-radius:14px;transition:background .2s}
+#bmsTgl .sw.on{background:#1f6feb}
+#bmsTgl .kn{position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .2s}
+#bmsTgl .sw.on .kn{left:23px}
+#bmsTgl .lbl{font-size:11px;color:#8a949e;text-align:center;line-height:1.2;max-width:70px}
 .hrow{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .dname{font-size:17px;font-weight:600}
 .dsub{font-size:12px;color:#A9B4BF}
@@ -129,6 +136,10 @@ canvas{width:100%;height:80px;display:block}
     <div class="hrow">
       <div id="headId"><div class="dname" id="dName">JBD BMS</div><div class="dsub mono" id="dSub">не підключено</div></div>
       <button class="pill" id="bConn"><span class="dot" id="cDot"></span><span id="cTxt">Підключити</span></button>
+      <div id="bmsTgl" title="Показувати лише BMS-пристрої">
+        <span class="sw" id="bFilter"><span class="kn"></span></span>
+        <span class="lbl">тільки BMS пристрої</span>
+      </div>
     </div>
     <div class="hrow" id="headMain" style="margin-top:14px;justify-content:flex-start;gap:16px">
       <div class="gauge" id="gauge">
@@ -313,6 +324,6 @@ canvas{width:100%;height:80px;display:block}
 <div class="sheetbg" id="sheetBg"><div class="sheet"><div class="grab"></div><div id="sheetC"></div></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=1.12.4"></script>
+<script src="app.js?v=1.12.8"></script>
 </body>
 </html>
