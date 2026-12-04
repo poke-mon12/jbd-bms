@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.14.6';
+const VERSION = '1.14.7';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -783,7 +783,7 @@ async function jkWriteRegs(changes) {
     const before = jkSetAt;
     await jkRequestSettings();
     if (jkSetAt === before) return { verified: false, bad: [] };
-    return { verified: true, bad: changes.filter(c => c.heat ? !jkHeatOk() : jkSet[c.k] !== c.neu) };
+    return { verified: true, bad: changes.filter(c => c.heat ? (jkHeat?.[c.heat] !== jkHeatEdits[c.heat]) : jkSet[c.k] !== c.neu) };
   } finally {
     startPoll();
   }
@@ -799,14 +799,12 @@ async function jkWriteFlow() {
   const vals = { ...jkSet, ...jkEdits }, v = jkValidate(vals);
   const changes = keys.map(k => { const p = JKPK[k]; return { k, r: p.r, neu: jkEdits[k], label: p.n || (JKP.find(x => x.pair === k)?.n + ' (відновл.)'), oldS: jkDisp(p, jkSet[k]), newS: jkDisp(p, jkEdits[k]) + ' ' + p.u }; });
   if (heatKeys.length && jkHeat) {
+    // JK02_32S: окремі регістри — вкл/вимк 0x27 (4 байти), старт 0x37, стоп 0x38 (по 1 байту, int8 °C)
     const nd = jkHeatCur('dsg'), ns = jkHeatCur('start'), np = jkHeatCur('stop');
-    const raw = [((jkHeat.b0 & ~1) | (nd ? 1 : 0)) & 0xff, jkHeat.b1 & 0xff, ns & 0xff, np & 0xff];
-    const parts = [];
-    if ('dsg' in jkHeatEdits) parts.push('Dsg Heat ' + (jkHeat.dsg ? 'увімк.' : 'вимк.') + ' → ' + (nd ? 'увімк.' : 'вимк.'));
-    if ('start' in jkHeatEdits) parts.push('старт ' + jkHeat.start + ' → ' + ns + ' °C');
-    if ('stop' in jkHeatEdits) parts.push('стоп ' + jkHeat.stop + ' → ' + np + ' °C');
     if (ns >= np) v.warn.push('Підігрів: старт (' + ns + ') має бути нижче стоп (' + np + ')');
-    changes.push({ heat: true, r: 0x46, raw, label: 'Підігрів', oldS: '', newS: parts.join('; ') });
+    if ('dsg' in jkHeatEdits) changes.push({ heat: 'dsg', r: 0x27, raw: le4(nd ? 1 : 0), label: 'Підігрів Dsg Heat', oldS: jkHeat.dsg ? 'увімк.' : 'вимк.', newS: nd ? 'увімк.' : 'вимк.' });
+    if ('start' in jkHeatEdits) changes.push({ heat: 'start', r: 0x37, raw: [ns & 0xff], label: 'Старт підігріву', oldS: jkHeat.start + ' °C', newS: ns + ' °C' });
+    if ('stop' in jkHeatEdits) changes.push({ heat: 'stop', r: 0x38, raw: [np & 0xff], label: 'Стоп підігріву', oldS: jkHeat.stop + ' °C', newS: np + ' °C' });
   }
   try { localStorage.setItem('jbd_jk_backup', JSON.stringify({ date: new Date().toISOString(), device: dev?.name, settings: jkSet })); } catch (_) {}
   const html = `<p class="lbl" style="font-size:14px">Буде змінено ${changes.length}. Поточні налаштування збережено як авто-копію.</p>
