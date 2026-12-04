@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.14.1';
+const VERSION = '1.14.3';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -433,7 +433,7 @@ async function atConnect(srv, svcs) {
   rxCh = ch; txCh = ch; atBuf = [];
   ch.addEventListener('characteristicvaluechanged', atNotify);
   ch.addEventListener('characteristicvaluechanged', jkNotify);
-  jkBuf = []; jkLast = 0; jkInfo = null; jkInfoRaw = null; jkSeen = false; jkInfoLogged = false; jkSet = null; jkSettings = null; jkEdits = {}; jkSane = false;
+  jkBuf = []; jkLast = 0; jkInfo = null; jkInfoRaw = null; jkSeen = false; jkInfoLogged = false; jkSet = null; jkSettings = null; jkEdits = {}; jkSane = false; jkHeat = null; jkHeatEdits = {};
   await ch.startNotifications();
   $('dName').textContent = dev.name || 'FFE0';
   // JK BMS відповідає лише на запит: просимо інформацію про пристрій (0x97), потім дані банок (0x96)
@@ -659,6 +659,15 @@ const JKPK = Object.fromEntries(JKP.map(p => [p.k, p]));
 // параметри, яких немає в старіших прошивках (BMS віддає 0) — не показуємо поле і не перевіряємо
 const JK_OPTIONAL = new Set(['rcv', 'rfv', 'soc100', 'soc0', 'sleep', 'balstart']);
 const JK_GROUPS = [['sw', 'Перемикачі'], ['cell', 'Напруга банки'], ['bal', 'Баланс'], ['cur', 'Струм і КЗ'], ['temp', 'Температура'], ['bat', 'Батарея']];
+// Підігрів лежить у регістрі 0x46 (зсув 282): [прапорці, 0x10, старт_i8, стоп_i8]; Dsg Heat = біт0 прапорців
+const JK_HEAT_OFF = 282;
+let jkHeat = null, jkHeatEdits = {};
+const s8 = v => v >= 128 ? v - 256 : v;
+function jkParseHeat(f) {
+  if (!f || f.length < JK_HEAT_OFF + 4) { jkHeat = null; return; }
+  jkHeat = { b0: f[JK_HEAT_OFF], b1: f[JK_HEAT_OFF + 1], dsg: f[JK_HEAT_OFF] & 1, start: s8(f[JK_HEAT_OFF + 2]), stop: s8(f[JK_HEAT_OFF + 3]) };
+}
+const jkHeatCur = k => (k in jkHeatEdits) ? jkHeatEdits[k] : jkHeat?.[k];
 function jkParse(f) {
   const o = {};
   for (const p of JKP) { const off = (p.r - 1) * 4 + 6; o[p.k] = le(f, off, 4, p.t === 't'); }
@@ -669,6 +678,7 @@ function jkParse(f) {
     && [0, 1].includes(o.swChg) && [0, 1].includes(o.swDsg) && [0, 1].includes(o.swBal);
   if (ok !== jkSane) log('JK налаштування: ' + (ok ? 'розмітка підтверджена — запис дозволено' : 'значення не пройшли перевірку — запис вимкнено, скиньте сирий кадр налаштувань'));
   jkSane = ok;
+  jkParseHeat(f);
 }
 const jkDisp = (p, raw) => p.t === 'b' ? (raw ? 'увімк.' : 'вимк.') : p.t === 'i' ? String(raw) : (raw * p.s).toFixed(p.d);
 const jkCur = k => (k in jkEdits) ? jkEdits[k] : jkSet?.[k];
@@ -700,11 +710,26 @@ function renderJkParams() {
     }
     html.push(`<div class="grp open ${dirty ? 'dirty' : ''}"><div class="gh">${title}${dirty ? `<span class="cnt">${dirty} зм.</span>` : ''}</div><div class="gb">${body}</div></div>`);
   }
+  if (jkHeat) {
+    const dsg = jkHeatCur('dsg'), dirtyH = Object.keys(jkHeatEdits).length;
+    const inpH = (k, name) => `<div class="pr single"><span class="nm">${name} <span class="unit">°C</span>${k in jkHeatEdits ? ` <span class="was">було ${jkHeat[k]}</span>` : ''}</span><input inputmode="numeric" data-heat="${k}" value="${jkHeatCur(k)}" class="${k in jkHeatEdits ? 'ch' : ''}" aria-label="${name}" ${jkSane ? '' : 'disabled'}></div>`;
+    const hbody = `<div class="bitrow"><span>Dsg Heat (підігрів)${'dsg' in jkHeatEdits ? ' <span class="was">змінено</span>' : ''}</span><button class="sw ${dsg ? 'on' : ''}" data-heatsw aria-label="Dsg Heat" ${jkSane ? '' : 'disabled'}></button></div>`
+      + inpH('start', 'Старт підігріву') + inpH('stop', 'Стоп підігріву');
+    html.push(`<div class="grp open ${dirtyH ? 'dirty' : ''}"><div class="gh">Підігрів${dirtyH ? `<span class="cnt">${dirtyH} зм.</span>` : ''}</div><div class="gb">${hbody}</div></div>`);
+  }
   $('pBody').innerHTML = html.join('') + '<div class="lbl" style="text-align:center">Регістри JK02. Зміни записуються лише після «Записати…».</div>';
   updateDirtyBar();
 }
 $('pBody').addEventListener('change', e => {
-  const k = e.target.dataset.jk; if (!k || driver !== 'jk') return;
+  if (driver !== 'jk') return;
+  const hk = e.target.dataset.heat;
+  if (hk) {
+    const v = Math.round(parseFloat(String(e.target.value).replace(',', '.')));
+    if (isNaN(v) || v < -40 || v > 60) { e.target.classList.add('err'); toast('Підігрів: допустимо −40…60 °C'); return; }
+    if (v === jkHeat[hk]) delete jkHeatEdits[hk]; else jkHeatEdits[hk] = v;
+    renderJkParams(); return;
+  }
+  const k = e.target.dataset.jk; if (!k) return;
   const p = JKPK[k], v = parseFloat(String(e.target.value).replace(',', '.'));
   if (isNaN(v) || v < p.min || v > p.max) { e.target.classList.add('err'); toast(`${p.n || k}: допустимо ${p.min}…${p.max}`); return; }
   const raw = p.t === 'i' ? Math.round(v) : Math.round(v / p.s);
@@ -714,6 +739,11 @@ $('pBody').addEventListener('change', e => {
 $('pBody').addEventListener('click', e => {
   if (driver !== 'jk') return;
   if (e.target.id === 'jkReq') { jkRequestSettings(); return; }
+  if (e.target.closest('[data-heatsw]')) {
+    const v = jkHeatCur('dsg') ? 0 : 1;
+    if (v === jkHeat.dsg) delete jkHeatEdits.dsg; else jkHeatEdits.dsg = v;
+    renderJkParams(); return;
+  }
   const k = e.target.closest('[data-jksw]')?.dataset.jksw; if (!k) return;
   const v = jkCur(k) ? 0 : 1;
   if (v === jkSet[k]) delete jkEdits[k]; else jkEdits[k] = v;
@@ -740,20 +770,32 @@ async function jkRequestSettings(timeout = 5000) {
   await p;
 }
 const le4 = v => { v = v < 0 ? v + 2 ** 32 : v; return [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]; };
+const jkHeatOk = () => jkHeat && Object.keys(jkHeatEdits).every(k => jkHeat[k] === jkHeatEdits[k]);
 async function jkWriteRegs(changes) {
   if ($('jkPwBefore')?.checked) await jkAuth(true);
-  for (const c of changes) { await jkSend(c.r, le4(c.neu)); await sleep(350); }
+  for (const c of changes) { await jkSend(c.r, c.raw ? c.raw : le4(c.neu)); await sleep(350); }
   await sleep(500);
   const before = jkSetAt;
   await jkRequestSettings();
   if (jkSetAt === before) return { verified: false, bad: [] };
-  return { verified: true, bad: changes.filter(c => jkSet[c.k] !== c.neu) };
+  return { verified: true, bad: changes.filter(c => c.heat ? !jkHeatOk() : jkSet[c.k] !== c.neu) };
 }
 async function jkWriteFlow() {
   if (!jkSane) return toast('Запис вимкнено: розмітка налаштувань не підтверджена');
-  const keys = Object.keys(jkEdits); if (!keys.length) return;
+  const keys = Object.keys(jkEdits), heatKeys = Object.keys(jkHeatEdits);
+  if (!keys.length && !heatKeys.length) return;
   const vals = { ...jkSet, ...jkEdits }, v = jkValidate(vals);
   const changes = keys.map(k => { const p = JKPK[k]; return { k, r: p.r, neu: jkEdits[k], label: p.n || (JKP.find(x => x.pair === k)?.n + ' (відновл.)'), oldS: jkDisp(p, jkSet[k]), newS: jkDisp(p, jkEdits[k]) + ' ' + p.u }; });
+  if (heatKeys.length && jkHeat) {
+    const nd = jkHeatCur('dsg'), ns = jkHeatCur('start'), np = jkHeatCur('stop');
+    const raw = [((jkHeat.b0 & ~1) | (nd ? 1 : 0)) & 0xff, jkHeat.b1 & 0xff, ns & 0xff, np & 0xff];
+    const parts = [];
+    if ('dsg' in jkHeatEdits) parts.push('Dsg Heat ' + (jkHeat.dsg ? 'увімк.' : 'вимк.') + ' → ' + (nd ? 'увімк.' : 'вимк.'));
+    if ('start' in jkHeatEdits) parts.push('старт ' + jkHeat.start + ' → ' + ns + ' °C');
+    if ('stop' in jkHeatEdits) parts.push('стоп ' + jkHeat.stop + ' → ' + np + ' °C');
+    if (ns >= np) v.warn.push('Підігрів: старт (' + ns + ') має бути нижче стоп (' + np + ')');
+    changes.push({ heat: true, r: 0x46, raw, label: 'Підігрів', oldS: '', newS: parts.join('; ') });
+  }
   try { localStorage.setItem('jbd_jk_backup', JSON.stringify({ date: new Date().toISOString(), device: dev?.name, settings: jkSet })); } catch (_) {}
   const html = `<p class="lbl" style="font-size:14px">Буде змінено ${changes.length}. Поточні налаштування збережено як авто-копію.</p>
     <div class="diff"><div><span>Параметр</span><span>Було</span><span></span><span>Стане</span></div>${changes.map(c => `<div><span>${c.label}</span><s class="mono">${c.oldS}</s><span>→</span><b class="mono">${c.newS}</b></div>`).join('')}</div>
@@ -762,9 +804,9 @@ async function jkWriteFlow() {
   if (!(await sheetConfirm('Записати в JK BMS?', html, 'Записати', !!v.err.length))) return;
   try {
     const r = await jkWriteRegs(changes);
-    jkEdits = {}; renderJkParams();
+    jkEdits = {}; jkHeatEdits = {}; renderJkParams();
     if (!r.verified) toast('Записано, але BMS не надіслала налаштування для звірки — натисніть «Запросити» пізніше', 5000);
-    else if (r.bad.length) sheetConfirm('Розбіжність після запису', r.bad.map(c => `<div class="note bad">${c.label}: очікувалось ${c.newS}, зараз ${jkDisp(JKPK[c.k], jkSet[c.k])}</div>`).join(''), 'Зрозуміло', false, true);
+    else if (r.bad.length) sheetConfirm('Розбіжність після запису', r.bad.map(c => `<div class="note bad">${c.label}: очікувалось ${c.newS || '—'}, зараз ${c.heat ? (jkHeat ? 'старт ' + jkHeat.start + ', стоп ' + jkHeat.stop + ', Dsg ' + (jkHeat.dsg ? 'увімк.' : 'вимк.') : '—') : jkDisp(JKPK[c.k], jkSet[c.k])}</div>`).join(''), 'Зрозуміло', false, true);
     else toast('Записано і звірено: ' + changes.length);
   } catch (e) { toast(e.message); log('JK запис: ' + e.message); }
 }
@@ -1365,11 +1407,11 @@ $('pBody').addEventListener('change', e => {
   setEdit(k, toRaw(p, v)); renderParams();
 });
 function updateDirtyBar() {
-  const n = Object.keys(driver === 'jk' ? jkEdits : edits).length;
+  const n = (driver === 'jk' ? Object.keys(jkEdits).length + Object.keys(jkHeatEdits).length : Object.keys(edits).length);
   $('dBar').classList.toggle('show', n > 0 && document.querySelector('#v-par.act') != null);
   $('dTxt').textContent = n + ' ' + (n === 1 ? 'незбережена зміна' : n < 5 ? 'незбережені зміни' : 'незбережених змін');
 }
-$('bReset').onclick = () => { if (driver === 'jk') { jkEdits = {}; renderJkParams(); return; } edits = {}; renderParams(); };
+$('bReset').onclick = () => { if (driver === 'jk') { jkEdits = {}; jkHeatEdits = {}; renderJkParams(); return; } edits = {}; renderParams(); };
 
 /* ---------- перевірка ---------- */
 function validate(vals) {
