@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.14.9';
+const VERSION = '1.15.0';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -596,12 +596,17 @@ function jkFrame(f) {
   const mask = le(f, 70 + h, 4);
   const n = mask.toString(2).split('').filter(x => x === '1').length || 0;
   const cells = []; for (let i = 0; i < n; i++) cells.push(le(f, 6 + i * 2, 2));
-  // JK02_32S: 144=MOS, 162=T1, 164=T2, 254=T5, 256=T4, 258=T3 (другого MOS немає)
-  const tpos = jkSw >= 14 ? [144, 162, 164, 254, 256, 258] : jkSw >= 11 || !jkSw ? [144, 162, 164, 254] : [130, 132, 134];
-  const tnm = jkSw >= 14 ? ['MOS', 'T1', 'T2', 'T5', 'T4', 'T3'] : jkSw >= 11 || !jkSw ? ['MOS', 'T1', 'T2', 'T3'] : ['MOS', 'T1', 'T2'];
-  const tmask = f[214 + o];
-  const temps = [], tnames = [];
-  tpos.forEach((p, i) => { if (tmask & (1 << i)) { const t = le(f, p, 2, true); if (t !== -2000) { temps.push(t / 10); tnames.push(tnm[i]); } } });
+  // JK: MOS(144)+T1(162)+T2(164) є завжди; T3(258)/T4(256)/T5(254) — лише на платах, де реально встановлені.
+  // Маска@214 ненадійна (буває 0xFF = «всі присутні»), тож розширені датчики відкидаємо по-даним: нуль або копія MOS.
+  const tpos = jkSw >= 14 ? [144, 162, 164, 258, 256, 254] : jkSw >= 11 || !jkSw ? [144, 162, 164, 254] : [130, 132, 134];
+  const tnm = jkSw >= 14 ? ['MOS', 'T1', 'T2', 'T3', 'T4', 'T5'] : jkSw >= 11 || !jkSw ? ['MOS', 'T1', 'T2', 'T5'] : ['MOS', 'T1', 'T2'];
+  const temps = [], tnames = [], mos = le(f, tpos[0], 2, true);
+  tpos.forEach((p, i) => {
+    const t = le(f, p, 2, true);
+    if (t === -2000) return;                            // датчик не підключений
+    if (i >= 3 && (t === 0 || t === mos)) return;       // фантомний розширений датчик
+    temps.push(t / 10); tnames.push(tnm[i]);
+  });
   const prob = le(f, 166 + o, 4);
   basic = {
     jk: true,
