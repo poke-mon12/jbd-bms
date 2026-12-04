@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.14.5';
+const VERSION = '1.14.6';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -535,13 +535,16 @@ let jkInfoLogged = false, jkInfoRaw = null;
 let jkBuf = [], jkLast = 0, jkInfo = null, jkSeen = false, jkSw = 0, jkOffs = 0, jkRaw = null, jkSettings = null;
 const JK_HDR = [0x55, 0xaa, 0xeb, 0x90], JK_LEN = 300;
 const le = (d, i, n, signed) => { let v = 0; for (let k = n - 1; k >= 0; k--) v = v * 256 + d[i + k]; if (signed && v >= 2 ** (8 * n - 1)) v -= 2 ** (8 * n); return v; };
-async function jkSend(cmd, value = []) {
+async function jkSend(cmd, value = [], ack = false) {
   if (!txCh || txCh.generic) return;
   const f = [0xaa, 0x55, 0x90, 0xeb, cmd, value.length, ...value];
   while (f.length < 19) f.push(0);
   f.push(f.reduce((a, b) => a + b, 0) & 0xff);
   log('→ JK ' + hex(f), cmd === 0x96 && jkSeen);
-  try { await txCh.writeValueWithoutResponse(new Uint8Array(f)); } catch (_) { await txCh.writeValueWithResponse(new Uint8Array(f)); }
+  const u = new Uint8Array(f);
+  // для запису налаштувань — з підтвердженням (флеш-коміт); для опитування — без
+  if (ack) { try { await txCh.writeValueWithResponse(u); } catch (_) { await txCh.writeValueWithoutResponse(u); } }
+  else { try { await txCh.writeValueWithoutResponse(u); } catch (_) { await txCh.writeValueWithResponse(u); } }
 }
 function jkNotify(e) {
   let d = Array.from(new Uint8Array(e.target.value.buffer));
@@ -775,7 +778,7 @@ async function jkWriteRegs(changes) {
   stopPoll();   // щоб фонове опитування не слало GATT-запис паралельно з циклом запису
   try {
     if ($('jkPwBefore')?.checked) await jkAuth(true);
-    for (const c of changes) { await jkSend(c.r, c.raw ? c.raw : le4(c.neu)); await sleep(350); }
+    for (const c of changes) { await jkSend(c.r, c.raw ? c.raw : le4(c.neu), true); await sleep(350); }
     await sleep(500);
     const before = jkSetAt;
     await jkRequestSettings();
@@ -785,10 +788,14 @@ async function jkWriteRegs(changes) {
     startPoll();
   }
 }
+let jkWriting = false;
 async function jkWriteFlow() {
+  if (jkWriting) return;   // не відкривати друге вікно підтвердження
   if (!jkSane) return toast('Запис вимкнено: розмітка налаштувань не підтверджена');
   const keys = Object.keys(jkEdits), heatKeys = Object.keys(jkHeatEdits);
   if (!keys.length && !heatKeys.length) return;
+  jkWriting = true;
+  try {
   const vals = { ...jkSet, ...jkEdits }, v = jkValidate(vals);
   const changes = keys.map(k => { const p = JKPK[k]; return { k, r: p.r, neu: jkEdits[k], label: p.n || (JKP.find(x => x.pair === k)?.n + ' (відновл.)'), oldS: jkDisp(p, jkSet[k]), newS: jkDisp(p, jkEdits[k]) + ' ' + p.u }; });
   if (heatKeys.length && jkHeat) {
@@ -814,6 +821,7 @@ async function jkWriteFlow() {
     else if (r.bad.length) sheetConfirm('Розбіжність після запису', r.bad.map(c => `<div class="note bad">${c.label}: очікувалось ${c.newS || '—'}, зараз ${c.heat ? (jkHeat ? 'старт ' + jkHeat.start + ', стоп ' + jkHeat.stop + ', Dsg ' + (jkHeat.dsg ? 'увімк.' : 'вимк.') : '—') : jkDisp(JKPK[c.k], jkSet[c.k])}</div>`).join(''), 'Зрозуміло', false, true);
     else toast('Записано і звірено: ' + changes.length);
   } catch (e) { toast(e.message); log('JK запис: ' + e.message); }
+  } finally { jkWriting = false; }
 }
 async function jkSwitch(reg) {
   const p = JKP.find(x => x.r === reg);
@@ -1629,11 +1637,14 @@ function renderDevInfo() {
 }
 
 /* ---------- sheets ---------- */
+let sheetDone = null;
 function sheetConfirm(title, html, okLabel, okDisabled = false, single = false) {
+  if (sheetDone) { const d = sheetDone; sheetDone = null; d(false); }   // закрити попереднє вікно, якщо лишилось
   return new Promise(res => {
     $('sheetC').innerHTML = `<h2>${title}</h2>${html}<div class="row2">${single ? '' : '<button class="btn" id="sNo">Скасувати</button>'}<button class="btn amb" id="sYes" ${okDisabled ? 'disabled' : ''}>${okLabel}</button></div>`;
     $('sheetBg').classList.add('show');
-    const done = v => { $('sheetBg').classList.remove('show'); res(v); };
+    const done = v => { $('sheetBg').classList.remove('show'); sheetDone = null; res(v); };
+    sheetDone = done;
     $('sYes').onclick = () => done(true);
     if (!single) $('sNo').onclick = () => done(false);
     $('sheetBg').onclick = e => { if (e.target === $('sheetBg')) done(false); };
