@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.14.4';
+const VERSION = '1.14.5';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -772,13 +772,18 @@ async function jkRequestSettings(timeout = 5000) {
 const le4 = v => { v = v < 0 ? v + 2 ** 32 : v; return [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]; };
 const jkHeatOk = () => jkHeat && Object.keys(jkHeatEdits).every(k => jkHeat[k] === jkHeatEdits[k]);
 async function jkWriteRegs(changes) {
-  if ($('jkPwBefore')?.checked) await jkAuth(true);
-  for (const c of changes) { await jkSend(c.r, c.raw ? c.raw : le4(c.neu)); await sleep(350); }
-  await sleep(500);
-  const before = jkSetAt;
-  await jkRequestSettings();
-  if (jkSetAt === before) return { verified: false, bad: [] };
-  return { verified: true, bad: changes.filter(c => c.heat ? !jkHeatOk() : jkSet[c.k] !== c.neu) };
+  stopPoll();   // щоб фонове опитування не слало GATT-запис паралельно з циклом запису
+  try {
+    if ($('jkPwBefore')?.checked) await jkAuth(true);
+    for (const c of changes) { await jkSend(c.r, c.raw ? c.raw : le4(c.neu)); await sleep(350); }
+    await sleep(500);
+    const before = jkSetAt;
+    await jkRequestSettings();
+    if (jkSetAt === before) return { verified: false, bad: [] };
+    return { verified: true, bad: changes.filter(c => c.heat ? !jkHeatOk() : jkSet[c.k] !== c.neu) };
+  } finally {
+    startPoll();
+  }
 }
 async function jkWriteFlow() {
   if (!jkSane) return toast('Запис вимкнено: розмітка налаштувань не підтверджена');
