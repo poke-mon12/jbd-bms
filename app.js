@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.14.3';
+const VERSION = '1.14.4';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -1670,7 +1670,7 @@ document.querySelector('.tabs').onclick = e => { const b = e.target.closest('but
   }, { passive: true });
 })();
 $('bShare')?.addEventListener('click', async () => {
-  const url = 'https://poke-mon12.github.io/jbd-bms/';
+  const url = 'https://poke-mon12.github.io/lego-bms/';
   try {
     if (navigator.share) await navigator.share({ title: 'Lego BMS', text: 'Моніторинг BMS у браузері', url });
     else { await navigator.clipboard.writeText(url); toast('Посилання скопійовано'); }
