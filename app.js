@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.13.5';
+const VERSION = '1.14.1';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -1598,16 +1598,42 @@ async function sheetPassword(msg) {
 }
 
 /* ---------- вкладки ---------- */
-document.querySelector('.tabs').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return;
-  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('act', x === b));
-  document.querySelectorAll('.view').forEach(v => v.classList.toggle('act', v.id === 'v-' + b.dataset.v));
+const VIEWS = ['mon', 'par', 'srv'];
+function setView(name) {
+  if (!VIEWS.includes(name)) return;
+  document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('act', x.dataset.v === name));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('act', v.id === 'v-' + name));
   updateDirtyBar();
-  if (b.dataset.v === 'mon') renderMon();
-  if (b.dataset.v === 'par' && driver === 'jk') renderJkParams();
-  if (b.dataset.v === 'srv') { renderDevInfo(); renderAutoBk(); }
+  if (name === 'mon') renderMon();
+  if (name === 'par' && driver === 'jk') renderJkParams();
+  if (name === 'srv') { renderDevInfo(); renderAutoBk(); }
   window.scrollTo(0, 0);
-};
+}
+function curView() { const a = document.querySelector('.tabs button.act'); return a ? a.dataset.v : 'mon'; }
+document.querySelector('.tabs').onclick = e => { const b = e.target.closest('button'); if (b) setView(b.dataset.v); };
+// гортання пальцем між вкладками (пропускаємо повзунки/кнопки/поля, щоб не заважати)
+(function () {
+  let x0 = 0, y0 = 0, t0 = 0, track = false;
+  addEventListener('touchstart', e => {
+    const tgt = e.target; if (e.touches.length !== 1 || (tgt && tgt.closest && tgt.closest('input,textarea,select,button,a,.sw,canvas'))) { track = false; return; }
+    const t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); track = true;
+  }, { passive: true });
+  addEventListener('touchend', e => {
+    if (!track) return; track = false;
+    const t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Date.now() - t0 > 600 || Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.8) return;
+    const i = VIEWS.indexOf(curView());
+    if (dx < 0 && i < VIEWS.length - 1) setView(VIEWS[i + 1]);
+    else if (dx > 0 && i > 0) setView(VIEWS[i - 1]);
+  }, { passive: true });
+})();
+$('bShare')?.addEventListener('click', async () => {
+  const url = 'https://poke-mon12.github.io/jbd-bms/';
+  try {
+    if (navigator.share) await navigator.share({ title: 'Lego BMS', text: 'Моніторинг BMS у браузері', url });
+    else { await navigator.clipboard.writeText(url); toast('Посилання скопійовано'); }
+  } catch (_) {}
+});
 window.addEventListener('beforeunload', e => { if (Object.keys(edits).length) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('resize', () => renderMon());
 

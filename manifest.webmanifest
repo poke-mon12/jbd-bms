@@ -1,6 +1,6 @@
 {
-  "name": "JBD BMS",
-  "short_name": "JBD BMS",
+  "name": "Lego BMS",
+  "short_name": "Lego BMS",
   "description": "Моніторинг і налаштування BMS JBD / Xiaoxiang по Bluetooth",
   "lang": "uk",
   "start_url": "./",

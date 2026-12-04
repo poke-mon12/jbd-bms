@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#14181C">
-<meta name="app-ver" content="1.13.5">
+<meta name="app-ver" content="1.14.1">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>JBD BMS</title>
+<title>Lego BMS</title>
 <style>
 :root{--bg:#F3F5F7;--card:#fff;--ink:#14181C;--mut:#5B6570;--line:#EEF1F4;--acc:#0B6BCB;--ok:#146C3B;--okbg:#E6F4EC;--warn:#8A4B06;--warnbg:#FFF1DC;--amber:#F0A030;--bad:#B42318;--badbg:#FDECEA;--dark:#14181C}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -134,7 +134,7 @@ canvas{width:100%;height:80px;display:block}
 <section class="view act" id="v-mon">
   <div class="hdr disc" id="mHead">
     <div class="hrow">
-      <div id="headId"><div class="dname" id="dName">JBD BMS</div><div class="dsub mono" id="dSub">не підключено</div></div>
+      <div id="headId"><div class="dname" id="dName">Lego BMS</div><div class="dsub mono" id="dSub">не підключено</div></div>
       <button class="pill" id="bConn"><span class="dot" id="cDot"></span><span id="cTxt">Підключити</span></button>
       <div id="bmsTgl" title="Показувати лише BMS-пристрої">
         <span class="sw" id="bFilter"><span class="kn"></span></span>
@@ -308,7 +308,24 @@ canvas{width:100%;height:80px;display:block}
       <label class="bitrow" style="padding:8px 0;border:0"><span>Показувати опитування</span><input type="checkbox" id="logPoll"></label>
       <div id="log"></div>
     </div>
-    <div class="lbl" style="text-align:center;padding:4px 0 10px">JBD BMS PWA · v<span id="ver"></span></div>
+    <div class="card">
+      <div class="ct">Підтримувані пристрої</div>
+      <ul style="margin:8px 0 0;padding-left:18px;line-height:1.75;font-size:14px">
+        <li>JBD / Xiaoxiang (Smart BMS)</li>
+        <li>JK BMS (JK02)</li>
+        <li>Daly Smart BMS</li>
+        <li>Felicity (FLA48280 та сумісні)</li>
+        <li>Atorch DL24 / DL24M (навантаження)</li>
+        <li>Інші пристрої — в універсальному режимі</li>
+      </ul>
+    </div>
+    <div class="card" style="text-align:center">
+      <div class="ct" style="justify-content:center">Поділитися застосунком</div>
+      <div style="display:flex;justify-content:center;margin:12px 0"><svg viewBox="0 0 33 33" xmlns="http://www.w3.org/2000/svg" shape-rendering="crispEdges" style="width:170px;height:170px;background:#fff;border-radius:8px;padding:6px;box-sizing:content-box"><path d="M2 2h7v1h-7zM11 2h4v1h-4zM16 2h1v1h-1zM18 2h1v1h-1zM20 2h1v1h-1zM24 2h7v1h-7zM2 3h1v1h-1zM8 3h1v1h-1zM10 3h4v1h-4zM15 3h2v1h-2zM18 3h1v1h-1zM20 3h1v1h-1zM24 3h1v1h-1zM30 3h1v1h-1zM2 4h1v1h-1zM4 4h3v1h-3zM8 4h1v1h-1zM10 4h1v1h-1zM16 4h1v1h-1zM20 4h1v1h-1zM22 4h1v1h-1zM24 4h1v1h-1zM26 4h3v1h-3zM30 4h1v1h-1zM2 5h1v1h-1zM4 5h3v1h-3zM8 5h1v1h-1zM10 5h4v1h-4zM16 5h1v1h-1zM19 5h1v1h-1zM24 5h1v1h-1zM26 5h3v1h-3zM30 5h1v1h-1zM2 6h1v1h-1zM4 6h3v1h-3zM8 6h1v1h-1zM11 6h1v1h-1zM14 6h2v1h-2zM18 6h1v1h-1zM21 6h2v1h-2zM24 6h1v1h-1zM26 6h3v1h-3zM30 6h1v1h-1zM2 7h1v1h-1zM8 7h1v1h-1zM11 7h1v1h-1zM13 7h4v1h-4zM18 7h1v1h-1zM22 7h1v1h-1zM24 7h1v1h-1zM30 7h1v1h-1zM2 8h7v1h-7zM10 8h1v1h-1zM12 8h1v1h-1zM14 8h1v1h-1zM16 8h1v1h-1zM18 8h1v1h-1zM20 8h1v1h-1zM22 8h1v1h-1zM24 8h7v1h-7zM10 9h2v1h-2zM15 9h1v1h-1zM18 9h1v1h-1zM2 10h1v1h-1zM8 10h1v1h-1zM10 10h2v1h-2zM13 10h1v1h-1zM16 10h1v1h-1zM19 10h1v1h-1zM21 10h1v1h-1zM23 10h2v1h-2zM27 10h3v1h-3zM3 11h2v1h-2zM6 11h1v1h-1zM11 11h1v1h-1zM16 11h2v1h-2zM20 11h2v1h-2zM26 11h1v1h-1zM28 11h2v1h-2zM2 12h3v1h-3zM7 12h6v1h-6zM17 12h1v1h-1zM19 12h2v1h-2zM22 12h1v1h-1zM24 12h3v1h-3zM2 13h3v1h-3zM6 13h1v1h-1zM10 13h1v1h-1zM16 13h2v1h-2zM20 13h4v1h-4zM25 13h3v1h-3zM3 14h2v1h-2zM6 14h5v1h-5zM13 14h6v1h-6zM20 14h3v1h-3zM24 14h2v1h-2zM30 14h1v1h-1zM4 15h1v1h-1zM6 15h1v1h-1zM9 15h2v1h-2zM12 15h2v1h-2zM15 15h8v1h-8zM24 15h3v1h-3zM29 15h2v1h-2zM3 16h1v1h-1zM6 16h1v1h-1zM8 16h3v1h-3zM14 16h6v1h-6zM24 16h2v1h-2zM27 16h2v1h-2zM3 17h1v1h-1zM5 17h1v1h-1zM10 17h7v1h-7zM20 17h2v1h-2zM23 17h2v1h-2zM28 17h1v1h-1zM30 17h1v1h-1zM6 18h3v1h-3zM12 18h1v1h-1zM14 18h1v1h-1zM16 18h1v1h-1zM19 18h1v1h-1zM21 18h1v1h-1zM27 18h2v1h-2zM2 19h3v1h-3zM13 19h2v1h-2zM17 19h1v1h-1zM19 19h3v1h-3zM24 19h3v1h-3zM28 19h3v1h-3zM2 20h5v1h-5zM8 20h1v1h-1zM13 20h1v1h-1zM15 20h8v1h-8zM27 20h1v1h-1zM30 20h1v1h-1zM2 21h1v1h-1zM5 21h1v1h-1zM7 21h1v1h-1zM9 21h5v1h-5zM16 21h1v1h-1zM18 21h1v1h-1zM21 21h1v1h-1zM23 21h3v1h-3zM2 22h1v1h-1zM4 22h5v1h-5zM10 22h1v1h-1zM13 22h2v1h-2zM17 22h1v1h-1zM19 22h1v1h-1zM22 22h5v1h-5zM28 22h3v1h-3zM10 23h6v1h-6zM17 23h1v1h-1zM19 23h4v1h-4zM26 23h2v1h-2zM2 24h7v1h-7zM11 24h1v1h-1zM13 24h1v1h-1zM15 24h3v1h-3zM19 24h1v1h-1zM21 24h2v1h-2zM24 24h1v1h-1zM26 24h3v1h-3zM2 25h1v1h-1zM8 25h1v1h-1zM11 25h1v1h-1zM15 25h1v1h-1zM17 25h1v1h-1zM22 25h1v1h-1zM26 25h1v1h-1zM29 25h1v1h-1zM2 26h1v1h-1zM4 26h3v1h-3zM8 26h1v1h-1zM11 26h1v1h-1zM14 26h2v1h-2zM17 26h2v1h-2zM20 26h8v1h-8zM30 26h1v1h-1zM2 27h1v1h-1zM4 27h3v1h-3zM8 27h1v1h-1zM13 27h2v1h-2zM17 27h5v1h-5zM23 27h1v1h-1zM27 27h2v1h-2zM30 27h1v1h-1zM2 28h1v1h-1zM4 28h3v1h-3zM8 28h1v1h-1zM12 28h2v1h-2zM15 28h1v1h-1zM17 28h1v1h-1zM19 28h1v1h-1zM23 28h7v1h-7zM2 29h1v1h-1zM8 29h1v1h-1zM11 29h1v1h-1zM16 29h3v1h-3zM21 29h1v1h-1zM23 29h1v1h-1zM26 29h3v1h-3zM30 29h1v1h-1zM2 30h7v1h-7zM10 30h1v1h-1zM12 30h1v1h-1zM14 30h1v1h-1zM16 30h1v1h-1zM19 30h1v1h-1zM23 30h2v1h-2zM26 30h3v1h-3z" fill="#000"/></svg></div>
+      <div style="font-size:12px;color:#8a949e;word-break:break-all;margin-bottom:12px">https://poke-mon12.github.io/jbd-bms/</div>
+      <button class="btn" id="bShare" style="width:100%">Поділитися посиланням</button>
+    </div>
+    <div class="lbl" style="text-align:center;padding:4px 0 10px">Lego BMS · v<span id="ver"></span></div>
   </div>
 </section>
 </div>
@@ -324,6 +341,6 @@ canvas{width:100%;height:80px;display:block}
 <div class="sheetbg" id="sheetBg"><div class="sheet"><div class="grab"></div><div id="sheetC"></div></div></div>
 <div class="toast" id="toast"></div>
 
-<script src="app.js?v=1.13.5"></script>
+<script src="app.js?v=1.14.1"></script>
 </body>
 </html>
