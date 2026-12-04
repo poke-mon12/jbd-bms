@@ -1,6 +1,6 @@
 'use strict';
 /* JBD BMS PWA — Web Bluetooth, протокол JBD (Xiaoxiang) */
-const VERSION = '1.14.7';
+const VERSION = '1.14.8';
 const SVC = 0xff00, RX = 0xff01, TX = 0xff02;
 // Felicity Solar (FLA/FLB/LPBF): текстові команди, відповідь JSON
 const FEL_SVC = '6e6f736a-4643-4d44-8fa9-0fafd005e455';
@@ -783,7 +783,7 @@ async function jkWriteRegs(changes) {
     const before = jkSetAt;
     await jkRequestSettings();
     if (jkSetAt === before) return { verified: false, bad: [] };
-    return { verified: true, bad: changes.filter(c => c.heat ? (jkHeat?.[c.heat] !== jkHeatEdits[c.heat]) : jkSet[c.k] !== c.neu) };
+    return { verified: true, bad: changes.filter(c => c.heat ? (jkHeat?.[c.heat] !== c.val) : jkSet[c.k] !== c.neu) };
   } finally {
     startPoll();
   }
@@ -802,9 +802,9 @@ async function jkWriteFlow() {
     // JK02_32S: окремі регістри — вкл/вимк 0x27 (4 байти), старт 0x37, стоп 0x38 (по 1 байту, int8 °C)
     const nd = jkHeatCur('dsg'), ns = jkHeatCur('start'), np = jkHeatCur('stop');
     if (ns >= np) v.warn.push('Підігрів: старт (' + ns + ') має бути нижче стоп (' + np + ')');
-    if ('dsg' in jkHeatEdits) changes.push({ heat: 'dsg', r: 0x27, raw: le4(nd ? 1 : 0), label: 'Підігрів Dsg Heat', oldS: jkHeat.dsg ? 'увімк.' : 'вимк.', newS: nd ? 'увімк.' : 'вимк.' });
-    if ('start' in jkHeatEdits) changes.push({ heat: 'start', r: 0x37, raw: [ns & 0xff], label: 'Старт підігріву', oldS: jkHeat.start + ' °C', newS: ns + ' °C' });
-    if ('stop' in jkHeatEdits) changes.push({ heat: 'stop', r: 0x38, raw: [np & 0xff], label: 'Стоп підігріву', oldS: jkHeat.stop + ' °C', newS: np + ' °C' });
+    if ('dsg' in jkHeatEdits) changes.push({ heat: 'dsg', val: nd ? 1 : 0, r: 0x27, raw: le4(nd ? 1 : 0), label: 'Підігрів Dsg Heat', oldS: jkHeat.dsg ? 'увімк.' : 'вимк.', newS: nd ? 'увімк.' : 'вимк.' });
+    if ('start' in jkHeatEdits) changes.push({ heat: 'start', val: ns, r: 0x37, raw: [ns & 0xff], label: 'Старт підігріву', oldS: jkHeat.start + ' °C', newS: ns + ' °C' });
+    if ('stop' in jkHeatEdits) changes.push({ heat: 'stop', val: np, r: 0x38, raw: [np & 0xff], label: 'Стоп підігріву', oldS: jkHeat.stop + ' °C', newS: np + ' °C' });
   }
   try { localStorage.setItem('jbd_jk_backup', JSON.stringify({ date: new Date().toISOString(), device: dev?.name, settings: jkSet })); } catch (_) {}
   const html = `<p class="lbl" style="font-size:14px">Буде змінено ${changes.length}. Поточні налаштування збережено як авто-копію.</p>
@@ -812,9 +812,10 @@ async function jkWriteFlow() {
     ${v.err.map(x => `<div class="note bad">${x}</div>`).join('')}${v.warn.map(x => `<div class="note warn">${x}</div>`).join('')}
     ${!v.err.length && !v.warn.length ? '<div class="note ok">Перевірка: значення узгоджені</div>' : ''}`;
   if (!(await sheetConfirm('Записати в JK BMS?', html, 'Записати', !!v.err.length))) return;
+  jkEdits = {}; jkHeatEdits = {}; renderJkParams();   // одразу прибрати позначку «незбережено»
   try {
     const r = await jkWriteRegs(changes);
-    jkEdits = {}; jkHeatEdits = {}; renderJkParams();
+    renderJkParams();
     if (!r.verified) toast('Записано, але BMS не надіслала налаштування для звірки — натисніть «Запросити» пізніше', 5000);
     else if (r.bad.length) sheetConfirm('Розбіжність після запису', r.bad.map(c => `<div class="note bad">${c.label}: очікувалось ${c.newS || '—'}, зараз ${c.heat ? (jkHeat ? 'старт ' + jkHeat.start + ', стоп ' + jkHeat.stop + ', Dsg ' + (jkHeat.dsg ? 'увімк.' : 'вимк.') : '—') : jkDisp(JKPK[c.k], jkSet[c.k])}</div>`).join(''), 'Зрозуміло', false, true);
     else toast('Записано і звірено: ' + changes.length);
